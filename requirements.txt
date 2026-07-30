@@ -2,3 +2,4 @@ streamlit>=1.34
 numpy>=1.26
 pandas>=2.0
 plotly>=5.20
+matplotlib>=3.8   # only needed for scripts/generate_results.py

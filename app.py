@@ -547,120 +547,126 @@ def make_residual_figure(pf: Dict[str, np.ndarray], cfg: DemoConfig, spoof_start
 # Streamlit UI
 # -----------------------------
 
-st.set_page_config(
-    page_title="Q-MagNav Demo",
-    page_icon="🧭",
-    layout="wide",
-)
-
-st.title("🧭 Q-MagNav: AI-Assisted Magnetic Anomaly Navigation")
-st.caption(
-    "A prototype demo for GPS-denied / GPS-spoofed autonomous navigation using magnetic anomaly maps, "
-    "sensor fusion, particle filtering, and an OODA-style decision layer."
-)
-
-with st.sidebar:
-    st.header("Demo controls")
-
-    sensor_mode = st.radio(
-        "Magnetometer mode",
-        ["Quantum-grade magnetometer", "Classical magnetometer"],
-        index=0,
-        help="This changes simulated magnetometer noise. It does not claim access to a real quantum sensor.",
+def main() -> None:
+    """Streamlit UI entry point."""
+    st.set_page_config(
+        page_title="Q-MagNav Demo",
+        page_icon="🧭",
+        layout="wide",
     )
 
-    n_particles = st.slider("Particle count", 300, 2500, 1500, step=100)
-    spoof_pct = st.slider("GNSS spoof start [% of mission]", 20, 80, 48, step=2)
-    gps_threshold = st.slider("GNSS residual threshold [m]", 80, 400, 100, step=10)
-    process_noise = st.slider("Process noise [m]", 3, 45, 10, step=1)
-
-    st.divider()
-    st.markdown("**Mission playback**")
-    playback = st.slider("Time step", 1, 219, 219, step=1)
-
-    st.divider()
-    st.info(
-        "Pitch line: The vehicle detects GNSS inconsistency and switches from GPS trust to "
-        "magnetic-map-aided navigation."
+    st.title("🧭 Q-MagNav: AI-Assisted Magnetic Anomaly Navigation")
+    st.caption(
+        "A prototype demo for GPS-denied / GPS-spoofed autonomous navigation using magnetic anomaly maps, "
+        "sensor fusion, particle filtering, and an OODA-style decision layer."
     )
 
-cfg = DemoConfig(
-    n_particles=int(n_particles),
-    gps_spoof_start_pct=float(spoof_pct) / 100.0,
-    gps_residual_threshold_m=float(gps_threshold),
-    process_noise_m=float(process_noise),
-)
+    with st.sidebar:
+        st.header("Demo controls")
 
-mag_noise = cfg.quantum_mag_noise_nt if sensor_mode == "Quantum-grade magnetometer" else cfg.classical_mag_noise_nt
+        sensor_mode = st.radio(
+            "Magnetometer mode",
+            ["Quantum-grade magnetometer", "Classical magnetometer"],
+            index=0,
+            help="This changes simulated magnetometer noise. It does not claim access to a real quantum sensor.",
+        )
 
-@st.cache_data(show_spinner=False)
-def cached_run(cfg_dict, mag_noise_cached):
-    local_cfg = DemoConfig(**cfg_dict)
-    xs_local, ys_local, Bmap_local = make_magnetic_map(local_cfg)
-    data_local = simulate_sensors(local_cfg, xs_local, ys_local, Bmap_local, mag_noise_cached)
-    pf_local = run_particle_filter(local_cfg, xs_local, ys_local, Bmap_local, data_local, mag_sigma=max(mag_noise_cached, 1.5))
-    return xs_local, ys_local, Bmap_local, data_local, pf_local
+        n_particles = st.slider("Particle count", 300, 2500, 1500, step=100)
+        spoof_pct = st.slider("GNSS spoof start [% of mission]", 20, 80, 48, step=2)
+        gps_threshold = st.slider("GNSS residual threshold [m]", 80, 400, 100, step=10)
+        process_noise = st.slider("Process noise [m]", 3, 45, 10, step=1)
 
-cfg_dict = cfg.__dict__.copy()
-xs, ys, Bmap, data, pf = cached_run(cfg_dict, mag_noise)
-spoof_start = int(data["spoof_start"][0])
-k_view = min(int(playback), cfg.n_steps - 1)
+        st.divider()
+        st.markdown("**Mission playback**")
+        playback = st.slider("Time step", 1, 219, 219, step=1)
 
-truth = data["truth"]
-gps = data["gps"]
-dead = data["dead"]
-est = pf["estimate"]
+        st.divider()
+        st.info(
+            "Pitch line: The vehicle detects GNSS inconsistency and switches from GPS trust to "
+            "magnetic-map-aided navigation."
+        )
 
-current_gps_error = float(np.linalg.norm(gps[k_view] - truth[k_view]))
-current_dead_error = float(np.linalg.norm(dead[k_view] - truth[k_view]))
-current_mag_error = float(np.linalg.norm(est[k_view] - truth[k_view]))
-
-# Top status cards
-col1, col2, col3, col4 = st.columns(4)
-col1.metric("GNSS trust state", "TRUSTED" if pf["gps_trusted"][k_view] else "DENIED / SPOOFED")
-col2.metric("GPS error now", f"{current_gps_error:,.1f} m")
-col3.metric("Dead reckoning error now", f"{current_dead_error:,.1f} m")
-col4.metric("Q-MagNav error now", f"{current_mag_error:,.1f} m")
-
-# OODA layer
-st.subheader("OODA-style decision layer")
-ooda_cols = st.columns(4)
-ooda_cols[0].markdown("**Observe**  \nMagnetometer + odometry + GNSS")
-ooda_cols[1].markdown("**Orient**  \nMap matching + particle filter")
-ooda_cols[2].markdown(
-    f"**Decide**  \nGNSS residual = `{pf['gps_residual'][k_view]:.1f} m`"
-)
-ooda_cols[3].markdown(f"**Act**  \n{pf['ooda_state'][k_view]}")
-
-st.plotly_chart(make_map_figure(xs, ys, Bmap, data, pf, k_view), use_container_width=True)
-
-left, right = st.columns(2)
-with left:
-    st.plotly_chart(make_timeseries_figure(data, pf, spoof_start, k_view), use_container_width=True)
-with right:
-    st.plotly_chart(make_residual_figure(pf, cfg, spoof_start, k_view), use_container_width=True)
-
-st.plotly_chart(make_error_figure(data, pf, spoof_start, k_view), use_container_width=True)
-
-metrics = compute_metrics(truth, gps, dead, est, spoof_start)
-st.subheader("Performance summary")
-st.dataframe(metrics.style.format({"RMSE all [m]": "{:.1f}", "RMSE after spoof [m]": "{:.1f}", "final error [m]": "{:.1f}"}), use_container_width=True)
-
-with st.expander("Technical notes"):
-    st.markdown(
-        """
-        **What this demo is:**  
-        A synthetic but realistic prototype showing the algorithmic concept of magnetic-map-aided navigation under GNSS denial.
-
-        **What this demo is not:**  
-        It is not claiming access to a real quantum magnetometer or proprietary QOODA data.
-
-        **Core idea:**  
-        A particle filter propagates candidate positions using noisy odometry. Each candidate is scored by comparing the measured magnetic field to a 2D magnetic anomaly map. GNSS is fused only while it is consistent with the fused estimate. Once the GNSS residual stays above a threshold, the system marks GNSS as spoofed/denied and switches to magnetic-map-aided navigation.
-
-        **Why this is relevant:**  
-        It demonstrates robust localization under uncertainty, GPS spoofing detection, sensor fusion, and an OODA-style decision loop.
-        """
+    cfg = DemoConfig(
+        n_particles=int(n_particles),
+        gps_spoof_start_pct=float(spoof_pct) / 100.0,
+        gps_residual_threshold_m=float(gps_threshold),
+        process_noise_m=float(process_noise),
     )
 
-st.success("Demo ready. Record a 45–60 second screen video and send it with the GitHub link.")
+    mag_noise = cfg.quantum_mag_noise_nt if sensor_mode == "Quantum-grade magnetometer" else cfg.classical_mag_noise_nt
+
+    @st.cache_data(show_spinner=False)
+    def cached_run(cfg_dict, mag_noise_cached):
+        local_cfg = DemoConfig(**cfg_dict)
+        xs_local, ys_local, Bmap_local = make_magnetic_map(local_cfg)
+        data_local = simulate_sensors(local_cfg, xs_local, ys_local, Bmap_local, mag_noise_cached)
+        pf_local = run_particle_filter(local_cfg, xs_local, ys_local, Bmap_local, data_local, mag_sigma=max(mag_noise_cached, 1.5))
+        return xs_local, ys_local, Bmap_local, data_local, pf_local
+
+    cfg_dict = cfg.__dict__.copy()
+    xs, ys, Bmap, data, pf = cached_run(cfg_dict, mag_noise)
+    spoof_start = int(data["spoof_start"][0])
+    k_view = min(int(playback), cfg.n_steps - 1)
+
+    truth = data["truth"]
+    gps = data["gps"]
+    dead = data["dead"]
+    est = pf["estimate"]
+
+    current_gps_error = float(np.linalg.norm(gps[k_view] - truth[k_view]))
+    current_dead_error = float(np.linalg.norm(dead[k_view] - truth[k_view]))
+    current_mag_error = float(np.linalg.norm(est[k_view] - truth[k_view]))
+
+    # Top status cards
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("GNSS trust state", "TRUSTED" if pf["gps_trusted"][k_view] else "DENIED / SPOOFED")
+    col2.metric("GPS error now", f"{current_gps_error:,.1f} m")
+    col3.metric("Dead reckoning error now", f"{current_dead_error:,.1f} m")
+    col4.metric("Q-MagNav error now", f"{current_mag_error:,.1f} m")
+
+    # OODA layer
+    st.subheader("OODA-style decision layer")
+    ooda_cols = st.columns(4)
+    ooda_cols[0].markdown("**Observe**  \nMagnetometer + odometry + GNSS")
+    ooda_cols[1].markdown("**Orient**  \nMap matching + particle filter")
+    ooda_cols[2].markdown(
+        f"**Decide**  \nGNSS residual = `{pf['gps_residual'][k_view]:.1f} m`"
+    )
+    ooda_cols[3].markdown(f"**Act**  \n{pf['ooda_state'][k_view]}")
+
+    st.plotly_chart(make_map_figure(xs, ys, Bmap, data, pf, k_view), use_container_width=True)
+
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(make_timeseries_figure(data, pf, spoof_start, k_view), use_container_width=True)
+    with right:
+        st.plotly_chart(make_residual_figure(pf, cfg, spoof_start, k_view), use_container_width=True)
+
+    st.plotly_chart(make_error_figure(data, pf, spoof_start, k_view), use_container_width=True)
+
+    metrics = compute_metrics(truth, gps, dead, est, spoof_start)
+    st.subheader("Performance summary")
+    st.dataframe(metrics.style.format({"RMSE all [m]": "{:.1f}", "RMSE after spoof [m]": "{:.1f}", "final error [m]": "{:.1f}"}), use_container_width=True)
+
+    with st.expander("Technical notes"):
+        st.markdown(
+            """
+            **What this demo is:**  
+            A synthetic but realistic prototype showing the algorithmic concept of magnetic-map-aided navigation under GNSS denial.
+
+            **What this demo is not:**  
+            It is not claiming access to a real quantum magnetometer or proprietary QOODA data.
+
+            **Core idea:**  
+            A particle filter propagates candidate positions using noisy odometry. Each candidate is scored by comparing the measured magnetic field to a 2D magnetic anomaly map. GNSS is fused only while it is consistent with the fused estimate. Once the GNSS residual stays above a threshold, the system marks GNSS as spoofed/denied and switches to magnetic-map-aided navigation.
+
+            **Why this is relevant:**  
+            It demonstrates robust localization under uncertainty, GPS spoofing detection, sensor fusion, and an OODA-style decision loop.
+            """
+        )
+
+    st.success("Demo ready. Record a 45–60 second screen video and send it with the GitHub link.")
+
+
+if __name__ == "__main__":
+    main()

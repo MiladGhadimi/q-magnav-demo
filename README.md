@@ -35,7 +35,7 @@ The app shows:
 
 The default simulation uses a synthetic magnetic anomaly map and a vehicle trajectory where GNSS is initially reliable and then becomes spoofed.
 
-In this run, GNSS spoofing begins at time step **105**. The trust monitor marks GNSS as unreliable at time step **218** after the residual remains above the threshold.
+In this run, GNSS spoofing begins at time step **105**. The trust monitor marks GNSS as unreliable at time step **120** after the residual remains above the threshold.
 
 ### Main Result
 
@@ -65,7 +65,13 @@ The key result is that GNSS becomes increasingly wrong after spoofing, dead reck
 |---|---:|---:|---:|
 | GNSS / GPS | 554.5 | 766.6 | 1288.0 |
 | Dead reckoning / INS | 379.0 | 492.0 | 520.7 |
-| Q-MagNav particle filter | 519.2 | 717.9 | 913.5 |
+| Q-MagNav particle filter | **104.7** | **144.1** | **37.3** |
+
+The Q-MagNav particle filter reduces RMSE after spoofing by roughly **3.4x vs dead reckoning** and **5.3x vs spoofed GNSS**. These numbers match `results/metrics.csv` and can be regenerated with:
+
+```bash
+python scripts/generate_results.py
+```
 
 ## Installation
 
@@ -84,8 +90,12 @@ streamlit run app.py
 
 ```text
 q-magnav-demo/
-├── app.py
+├── app.py                      # Streamlit demo (simulation + particle filter + UI)
+├── scripts/
+│   └── generate_results.py     # Regenerates all figures and CSVs in results/
+├── results/                    # Pre-generated figures and metrics
 ├── requirements.txt
+├── LICENSE
 └── README.md
 ```
 
