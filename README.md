@@ -31,6 +31,10 @@ The app shows:
 
 
 
+The playback table uses only samples through the selected time step. A dash in the
+post-spoof RMSE column means that spoofing has not started yet. Move the slider to
+the last step to compare the full mission with the figures below.
+
 ## Simulation Results
 
 The default simulation uses a synthetic magnetic anomaly map and a vehicle trajectory where GNSS is initially reliable and then becomes spoofed.
