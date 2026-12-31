@@ -337,6 +337,8 @@ def run_particle_filter(
 
 def compute_metrics(truth: np.ndarray, gps: np.ndarray, dead: np.ndarray, magnav: np.ndarray, spoof_start: int) -> pd.DataFrame:
     def rmse(a: np.ndarray, b: np.ndarray) -> float:
+        if len(a) == 0:
+            return float("nan")
         return float(np.sqrt(np.mean(np.sum((a - b) ** 2, axis=1))))
 
     rows = [
@@ -644,9 +646,13 @@ def main() -> None:
 
     st.plotly_chart(make_error_figure(data, pf, spoof_start, k_view), use_container_width=True)
 
-    metrics = compute_metrics(truth, gps, dead, est, spoof_start)
-    st.subheader("Performance summary")
-    st.dataframe(metrics.style.format({"RMSE all [m]": "{:.1f}", "RMSE after spoof [m]": "{:.1f}", "final error [m]": "{:.1f}"}), use_container_width=True)
+    visible = slice(0, k_view + 1)
+    metrics = compute_metrics(truth[visible], gps[visible], dead[visible], est[visible], spoof_start)
+    metrics = metrics.rename(columns={"final error [m]": "current error [m]"})
+    st.subheader(f"Performance through step {k_view}")
+    if k_view < spoof_start:
+        st.caption("Post-spoof RMSE is unavailable until spoofing begins.")
+    st.dataframe(metrics.style.format(precision=1, na_rep="—"), use_container_width=True)
 
     with st.expander("Technical notes"):
         st.markdown(
